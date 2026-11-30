@@ -212,10 +212,13 @@ public final class ColorConversion: Sendable {
     )
 
     /// The sRGB curve, as the parametric function an ICC v4 sRGB profile stores it as.
-    static let srgbCurve = ICCProfile.ToneCurve.parametric(
-        function: 3,
-        parameters: [2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045]
-    )
+    ///
+    /// Computed rather than stored: as a `static let`, the optimiser folds the enum and its array
+    /// payload into one global constant, which the 64-bit Embedded Swift compilers (6.3 and 6.4,
+    /// aarch64 and arm64 bare metal) crash writing out as bitcode.  It is read once per plan.
+    static var srgbCurve: ICCProfile.ToneCurve {
+        .parametric(function: 3, parameters: [2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045])
+    }
 
     /// How far each entry of the combined matrix may sit from the identity's and still count as it.
     /// Wide enough for the rounding in a profile's s15.16 primaries and the small differences between
