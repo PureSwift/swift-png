@@ -171,22 +171,22 @@ public struct ICCProfile: Sendable {
         let size = Int(declared)
         let profile = ProfileReader(bytes: UnsafeBufferPointer(rebasing: bytes[0 ..< size]))
 
-        guard profile.uint32(at: 36) == signature("acsp") else { throw .notAProfile }
+        guard profile.uint32(at: 36) == Tag.acsp else { throw .notAProfile }
 
         let major = bytes[8]
         guard major == 2 || major == 4 else { throw .version(major) }
 
         let deviceClass = profile.uint32(at: 12) ?? 0
-        guard deviceClass == signature("mntr") || deviceClass == signature("scnr")
-            || deviceClass == signature("spac") else {
+        guard deviceClass == Tag.mntr || deviceClass == Tag.scnr
+            || deviceClass == Tag.spac else {
             throw .deviceClass(deviceClass)
         }
 
         let colorSpace = profile.uint32(at: 16) ?? 0
-        guard colorSpace == signature("RGB ") else { throw .colorSpace(colorSpace) }
+        guard colorSpace == Tag.rgb else { throw .colorSpace(colorSpace) }
 
         let connectionSpace = profile.uint32(at: 20) ?? 0
-        guard connectionSpace == signature("XYZ ") else { throw .connectionSpace(connectionSpace) }
+        guard connectionSpace == Tag.xyz else { throw .connectionSpace(connectionSpace) }
 
         // The tag table: a count, then twelve bytes a tag.  The count is checked by division so a
         // huge one cannot overflow the multiplication on a 32-bit target.
@@ -210,9 +210,8 @@ public struct ICCProfile: Sendable {
             tags.append((tag, Int(offset), Int(length)))
         }
 
-        func find(_ name: String) -> (offset: Int, length: Int)? {
-            let wanted = signature(name)
-            for tag in tags where tag.signature == wanted {
+        func find(_ name: UInt32) -> (offset: Int, length: Int)? {
+            for tag in tags where tag.signature == name {
                 return (tag.offset, tag.length)
             }
             return nil
@@ -221,25 +220,25 @@ public struct ICCProfile: Sendable {
         // A profile with lookup tables is meant to be evaluated through them; a colour management
         // module would prefer them to the matrix even when both are present, so this does not
         // pretend the matrix alone describes it.
-        for name in ["A2B0", "A2B1", "A2B2", "B2A0", "B2A1", "B2A2"] where find(name) != nil {
+        for name in [Tag.a2b0, Tag.a2b1, Tag.a2b2, Tag.b2a0, Tag.b2a1, Tag.b2a2] where find(name) != nil {
             throw .lookupTables
         }
 
-        func xyz(_ name: String) throws(Unsupported) -> XYZ {
-            guard let tag = find(name) else { throw .missingTag(signature(name)) }
-            guard tag.length >= 20, profile.uint32(at: tag.offset) == signature("XYZ "),
+        func xyz(_ name: UInt32) throws(Unsupported) -> XYZ {
+            guard let tag = find(name) else { throw .missingTag(name) }
+            guard tag.length >= 20, profile.uint32(at: tag.offset) == Tag.xyz,
                   let x = profile.s15Fixed16(at: tag.offset + 8),
                   let y = profile.s15Fixed16(at: tag.offset + 12),
                   let z = profile.s15Fixed16(at: tag.offset + 16) else {
-                throw .malformedTag(signature(name))
+                throw .malformedTag(name)
             }
             return XYZ(x: x, y: y, z: z)
         }
 
-        func curve(_ name: String) throws(Unsupported) -> ToneCurve {
-            guard let tag = find(name) else { throw .missingTag(signature(name)) }
+        func curve(_ name: UInt32) throws(Unsupported) -> ToneCurve {
+            guard let tag = find(name) else { throw .missingTag(name) }
             guard let parsed = Self.parseCurve(profile, offset: tag.offset, length: tag.length) else {
-                throw .malformedTag(signature(name))
+                throw .malformedTag(name)
             }
             return parsed
         }
@@ -248,20 +247,20 @@ public struct ICCProfile: Sendable {
         self.minorVersion = bytes[9] >> 4
         self.deviceClass = deviceClass
         self.renderingIntent = profile.uint32(at: 64) ?? 0
-        self.red = try xyz("rXYZ")
-        self.green = try xyz("gXYZ")
-        self.blue = try xyz("bXYZ")
-        self.whitePoint = find("wtpt") == nil ? nil : try xyz("wtpt")
-        self.redCurve = try curve("rTRC")
-        self.greenCurve = try curve("gTRC")
-        self.blueCurve = try curve("bTRC")
+        self.red = try xyz(Tag.rXYZ)
+        self.green = try xyz(Tag.gXYZ)
+        self.blue = try xyz(Tag.bXYZ)
+        self.whitePoint = find(Tag.wtpt) == nil ? nil : try xyz(Tag.wtpt)
+        self.redCurve = try curve(Tag.rTRC)
+        self.greenCurve = try curve(Tag.gTRC)
+        self.blueCurve = try curve(Tag.bTRC)
     }
 
     /// A `curv` or `para` tag, or nothing if the tag is neither or is malformed.
     private static func parseCurve(_ profile: ProfileReader, offset: Int, length: Int) -> ToneCurve? {
         guard length >= 12, let type = profile.uint32(at: offset) else { return nil }
 
-        if type == signature("curv") {
+        if type == Tag.curv {
             guard let count = profile.uint32(at: offset + 8),
                   UInt64(count) <= UInt64((length - 12) / 2) else {
                 return nil
@@ -283,7 +282,7 @@ public struct ICCProfile: Sendable {
             }
         }
 
-        if type == signature("para") {
+        if type == Tag.para {
             guard let function = profile.uint16(at: offset + 8) else { return nil }
             let counts = [1, 3, 4, 5, 7]
             guard Int(function) < counts.count else { return nil }
@@ -303,11 +302,53 @@ public struct ICCProfile: Sendable {
     }
 }
 
-/// A four-character code as the big-endian integer a profile stores it as.
-func signature(_ text: String) -> UInt32 {
-    var value: UInt32 = 0
-    for byte in text.utf8 { value = value << 8 | UInt32(byte) }
-    return value
+/// The four-character codes this reads, as the big-endian integers a profile stores them as.
+///
+/// Written as integers rather than built from strings: a table of string literals is a
+/// relocated constant that the 64-bit Embedded Swift toolchains have failed to emit.
+enum Tag {
+    /// `acsp`
+    static let acsp: UInt32 = 0x61637370
+    /// `mntr`
+    static let mntr: UInt32 = 0x6D6E7472
+    /// `scnr`
+    static let scnr: UInt32 = 0x73636E72
+    /// `spac`
+    static let spac: UInt32 = 0x73706163
+    /// `RGB `
+    static let rgb: UInt32 = 0x52474220
+    /// `XYZ `
+    static let xyz: UInt32 = 0x58595A20
+    /// `rXYZ`
+    static let rXYZ: UInt32 = 0x7258595A
+    /// `gXYZ`
+    static let gXYZ: UInt32 = 0x6758595A
+    /// `bXYZ`
+    static let bXYZ: UInt32 = 0x6258595A
+    /// `wtpt`
+    static let wtpt: UInt32 = 0x77747074
+    /// `rTRC`
+    static let rTRC: UInt32 = 0x72545243
+    /// `gTRC`
+    static let gTRC: UInt32 = 0x67545243
+    /// `bTRC`
+    static let bTRC: UInt32 = 0x62545243
+    /// `curv`
+    static let curv: UInt32 = 0x63757276
+    /// `para`
+    static let para: UInt32 = 0x70617261
+    /// `A2B0`
+    static let a2b0: UInt32 = 0x41324230
+    /// `A2B1`
+    static let a2b1: UInt32 = 0x41324231
+    /// `A2B2`
+    static let a2b2: UInt32 = 0x41324232
+    /// `B2A0`
+    static let b2a0: UInt32 = 0x42324130
+    /// `B2A1`
+    static let b2a1: UInt32 = 0x42324131
+    /// `B2A2`
+    static let b2a2: UInt32 = 0x42324132
 }
 
 /// Bounds-checked big-endian reads; every one returns nothing rather than reading past the end.
