@@ -10,6 +10,12 @@ import Testing
 
 /// Profiles are built here byte by byte rather than checked in, so every case says exactly what
 /// it contains and nothing in the suite depends on a file a platform may not have.
+func signature(_ text: String) -> UInt32 {
+    var value: UInt32 = 0
+    for byte in text.utf8 { value = value << 8 | UInt32(byte) }
+    return value
+}
+
 @Suite("Colour conversion")
 struct ColorConversionTests {
     // -- building profiles ----------------------------------------------------
