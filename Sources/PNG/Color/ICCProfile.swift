@@ -304,8 +304,8 @@ public struct ICCProfile: Sendable {
 
 /// The four-character codes this reads, as the big-endian integers a profile stores them as.
 ///
-/// Written as integers rather than built from strings: a table of string literals is a
-/// relocated constant that the 64-bit Embedded Swift toolchains have failed to emit.
+/// Written as integers so that reading a profile does no string work at all, which keeps it
+/// cheap on the embedded targets as well as everywhere else.
 enum Tag {
     /// `acsp`
     static let acsp: UInt32 = 0x61637370
