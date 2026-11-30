@@ -12,8 +12,9 @@ import WASILibc
 // exp and log series that converge fast over this file's narrow domain: bases in (0, 1] and
 // exponents within the range gamma curves use.  Where a libm exists it is preferred, because
 // the conformance suites pin this library's tables to the reference's, and the reference
-// computes through the platform's own pow.
-private func pow(_ base: Double, _ exponent: Double) -> Double {
+// computes through the platform's own pow.  Internal rather than private so that the sRGB
+// conversion in Color/ can share it on the same targets.
+func pow(_ base: Double, _ exponent: Double) -> Double {
     guard base > 0 else { return base == 0 ? 0 : .nan }
     guard exponent != 0 else { return 1 }
 

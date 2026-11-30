@@ -202,6 +202,63 @@ Two complete programs in this repository use the API this way and stay compiling
 `Sources/pngbench-swift` drives every read transform and both whole-image and row-at-a-time
 reading, and `Sources/wasm-smoke-test` is the round trip above, built for embedded WebAssembly.
 
+### Converting to sRGB
+
+libpng records a file's colour information — cICP, iCCP, sRGB, cHRM, gAMA — and, gamma aside,
+never applies it: an image tagged with Apple's Generic RGB profile decodes to the same numbers as
+one tagged sRGB, and looks darker and more saturated wherever those numbers are shown as sRGB.
+`ColorConversion` is an opt-in step for Swift clients that want sRGB pixels. **It is not libpng
+behaviour**: it is not a read transform, nothing in the C API calls it, and nothing `png_*`
+returns changes.
+
+```swift
+try context.readInfo(into: info)
+context.transformFlags.insert([.expand, .scale16])  // plus whatever gives RGBA rows
+try context.updateInfoForClient(info)
+
+let conversion = ColorConversion.toSRGB(from: info)  // nil: use the pixels as decoded
+
+for _ in 0 ..< header.height {
+    try row.withUnsafeMutableBufferPointer { (buffer) throws(Diagnostic) in
+        try context.readRow(into: buffer.baseAddress)
+        conversion?.convert(rgba8: buffer)
+    }
+}
+```
+
+`convert` takes straight-alpha RGBA or RGB rows, 8-bit or 16-bit (16-bit as native integers, so
+swap the row's big-endian samples first), converts in place, and leaves alpha alone.
+`ColorConversion.plan(for: info)` says why it decided what it did, and `ICCProfile(parsing:)` reads
+a profile on its own.
+
+What decides, in the third edition's order of precedence:
+
+1. **cICP** — BT.709 primaries with the sRGB transfer, full-range RGB, needs nothing; any other
+   code points are unsupported.
+2. **iCCP** — converted when it is a matrix/TRC RGB profile, v2 or v4 (display, input or colour
+   space class, XYZ connection space, `curv` or `para` curves).
+3. **sRGB** — needs nothing.
+4. **cHRM and gAMA** — converted the same way, either standing in for sRGB's when absent; a gAMA
+   between 0.45000 and 0.46000 is read as the sRGB curve it approximates.
+
+A file with none of these is taken to be sRGB. A file whose description comes out as sRGB within a
+small tolerance — the sRGB profiles in common use, v2 tables and v4 parametric curves alike — is
+reported as needing nothing, so its pixels stay byte-for-byte as decoded.
+
+The limits are deliberate, and anything outside them is reported as unsupported rather than
+approximated, which leaves the pixels alone:
+
+- Matrix/TRC RGB only. Grey and CMYK profiles, Lab connection spaces, and every profile with
+  lookup tables (`A2B0` and friends, `mAB`, `mft1`, `mft2`) are refused, as are malformed ones.
+- Relative colorimetric throughout. A perceptual or saturation intent in the profile header is
+  treated as relative colorimetric, which for a matrix/TRC profile is all there is.
+- sRGB output only. Colours outside sRGB's gamut are clipped to it; there is no wide-gamut or
+  linear output.
+
+Against macOS ColorSync, converting Apple's Generic RGB Profile, the result is within one step per
+8-bit channel (95% exact); the reference values are checked in under `Tests/PNGTests`, so the test
+runs on every platform.
+
 ## Speed
 
 Substituting for a library is not much use if it costs the program that substitutes it. So the

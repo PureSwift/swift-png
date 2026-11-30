@@ -29,13 +29,31 @@ jobs:
       fail-fast: false
       matrix:
         zlib: [OFF, ON]
+    env:
+      LIBPNG_VERSION: "1.6.58"
     steps:
       - uses: actions/checkout@v4
 
       # ninja drives the CMake build; the reference libpng is what the conformance
       # suites compare against, found through pkg-config like any other client finds it.
+      # Not Homebrew's libpng: that follows upstream, and a newer reference fails the version
+      # checks and the recorded differences that the pinned one is measured by.
       - name: Install dependencies
-        run: brew install ninja libpng pkgconf
+        run: brew install ninja pkgconf
+
+      # The same pinned tag the Linux job builds, into a prefix of its own that pkg-config
+      # is pointed at ahead of anything Homebrew may already have installed.
+      - name: Build the reference libpng
+        run: |
+          prefix="$RUNNER_TEMP/libpng-reference"
+          curl -fsSL "https://github.com/pnggroup/libpng/archive/refs/tags/v${LIBPNG_VERSION}.tar.gz" -o libpng.tar.gz
+          tar xf libpng.tar.gz
+          cd "libpng-${LIBPNG_VERSION}"
+          ./configure --prefix="$prefix"
+          make -j"$(sysctl -n hw.ncpu)"
+          make install
+          echo "PKG_CONFIG_PATH=$prefix/lib/pkgconfig" >> "$GITHUB_ENV"
+          test "$(PKG_CONFIG_PATH="$prefix/lib/pkgconfig" pkg-config --modversion libpng16)" = "${LIBPNG_VERSION}"
 
       - name: Build (SwiftPM)
         run: swift build -c release
