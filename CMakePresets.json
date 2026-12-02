@@ -10,7 +10,10 @@
       "name": "base",
       "hidden": true,
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/${presetName}"
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "SPNG_BUILD_C_ABI": "ON"
+      }
     },
     {
       "name": "debug",
