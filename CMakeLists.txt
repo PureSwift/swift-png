@@ -1,4 +1,4 @@
-# CMakeLists.txt - builds the installable C library
+# CMakeLists.txt - builds the installable C library (SPNG_BUILD_C_ABI), or the Swift library
 #
 # SwiftPM covers development and the Swift library, but it cannot set an install
 # name, a soname, or an export list, and those are exactly what make a library
@@ -44,6 +44,18 @@ set(SPNG_MACHO_COMPATIBILITY_VERSION 75)
 
 set(SPNG_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Sources/CPNG/include)
 set(SPNG_MODULE_MAP ${SPNG_INCLUDE_DIR}/module.modulemap)
+
+# -- the Swift library, for a system image -------------------------------------
+#
+# By default this builds the PNG Swift library, shared, in the compiler's resource directory, for
+# a system image (Buildroot and the like) whose programs link it like the system's own, over the
+# installed swift-zlib.  SPNG_BUILD_C_ABI builds libpng16 instead, as the rest of this file does.
+
+option(SPNG_BUILD_C_ABI "Build libpng16, libpng's C ABI, rather than the Swift library" OFF)
+if(NOT SPNG_BUILD_C_ABI)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/SwiftPNGLibrary.cmake)
+    return()
+endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
