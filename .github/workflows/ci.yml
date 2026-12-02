@@ -62,7 +62,7 @@ jobs:
         run: swift test
 
       - name: Configure (CMake)
-        run: cmake -G Ninja -B build/ci -DCMAKE_BUILD_TYPE=Release
+        run: cmake -G Ninja -B build/ci -DCMAKE_BUILD_TYPE=Release -DSPNG_BUILD_C_ABI=ON
               -DSPNG_USE_SYSTEM_ZLIB=${{ matrix.zlib }}
 
       - name: Build (CMake)
@@ -133,7 +133,7 @@ jobs:
         run: swift test
 
       - name: Configure (CMake)
-        run: cmake -G Ninja -B build/ci -DCMAKE_BUILD_TYPE=Release
+        run: cmake -G Ninja -B build/ci -DCMAKE_BUILD_TYPE=Release -DSPNG_BUILD_C_ABI=ON
               -DSPNG_USE_SYSTEM_ZLIB=${{ matrix.zlib }}
 
       - name: Build (CMake)
